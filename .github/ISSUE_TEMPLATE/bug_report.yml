@@ -1,0 +1,57 @@
+name: Bug report
+description: Something is broken or gives a wrong result.
+title: "[bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A minimal, reproducible example is worth more than a long description.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Actual behavior, with the exact command and the full error output.
+      placeholder: |
+        $ command --flag input
+        <full output>
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: Smallest input or code snippet that triggers it. Attach files if needed.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version / commit
+      placeholder: v0.3.1 or git sha
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      multiple: true
+      options:
+        - Linux
+        - macOS
+        - Windows
+        - Other
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and this is not a duplicate.
+          required: true
