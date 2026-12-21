@@ -1,0 +1,40 @@
+name: Ecosystem Parity
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * *"
+  push:
+    branches: [main]
+    paths:
+      - "shift_left/**"
+      - ".github/workflows/ecosystem-parity.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  parity:
+    name: Cross-Repo MD5/ABI & 13-Site Pages Parity
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout bahira/.github
+        uses: actions/checkout@v4
+        with:
+          path: dot-github
+
+      - name: Shallow-clone parity repos
+        run: |
+          git clone --depth 1 https://github.com/bahira/xeno.git xeno
+          git clone --depth 1 https://github.com/bahira/xeno-osfs.git xeno-osfs
+          git clone --depth 1 https://github.com/bahira/xeno-lang.git xeno-lang
+          git clone --depth 1 https://github.com/bahira/SpearVM.git SpearVM
+
+      - name: Run cross-repo MD5/ABI & live Pages check
+        run: |
+          python3 dot-github/shift_left/ecosystem_parity.py \
+            --xeno xeno \
+            --xeno-osfs xeno-osfs \
+            --xeno-lang xeno-lang \
+            --spearvm SpearVM \
+            --check-pages
