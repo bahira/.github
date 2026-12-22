@@ -224,6 +224,16 @@ def check_pages_html(repo: Path, cfg: Dict) -> Tuple[List[str], List[str]]:
             clean = unquote(target.split("#", 1)[0].split("?", 1)[0])
             if clean and not (p.parent / clean).exists():
                 errs.append(f"{rel}: missing local asset {target!r}")
+        # Duplicate HTML id check (strip <script>/<style> so JS template strings never false-trigger)
+        stripped = re.sub(r"<(?:script|style)[^>]*>.*?</(?:script|style)>", "", html, flags=re.S | re.I)
+        stripped = re.sub(r"<!--.*?-->", "", stripped, flags=re.S)
+        seen_ids: Dict[str, int] = {}
+        for m in re.finditer(r'\bid\s*=\s*"([^"]+)"', stripped):
+            id_val = m.group(1)
+            seen_ids[id_val] = seen_ids.get(id_val, 0) + 1
+        dups = sorted(k for k, v in seen_ids.items() if v > 1)
+        if dups:
+            errs.append(f"{rel}: duplicate HTML id(s): {', '.join(dups[:8])}")
         if has_node:
             for idx, script in enumerate(re.findall(r"<script[^>]*>(.*?)</script>", html, re.S | re.I)):
                 if not script.strip():
@@ -297,6 +307,133 @@ def check_c_syntax(repo: Path, cfg: Dict) -> Tuple[List[str], List[str]]:
     return errs, []
 
 
+def _wasm_import_count(data: bytes) -> Optional[int]:
+    """Return number of imports in a wasm binary (section id 2), or None if malformed."""
+    if len(data) < 8 or data[:4] != b"\x00asm":
+        return None
+    pos = 8
+    n_bytes = len(data)
+
+    def read_leb() -> Optional[int]:
+        nonlocal pos
+        res = 0
+        shift = 0
+        while pos < n_bytes:
+            b = data[pos]
+            pos += 1
+            res |= (b & 0x7F) << shift
+            if not (b & 0x80):
+                return res
+            shift += 7
+            if shift > 35:
+                return None
+        return None
+
+    while pos < n_bytes:
+        sec_id = data[pos]
+        pos += 1
+        sec_size = read_leb()
+        if sec_size is None or pos + sec_size > n_bytes:
+            return None
+        sec_end = pos + sec_size
+        if sec_id == 2:  # Import section
+            cnt = read_leb()
+            return cnt
+        pos = sec_end
+    return 0
+
+
+def check_wasm_zero_imports(repo: Path, files: List[str], cfg: Dict) -> Tuple[List[str], List[str]]:
+    allow = cfg.get("allow_wasm_imports", [])
+    errs: List[str] = []
+    for rel in files:
+        if not rel.lower().endswith(".wasm") or _match_any(rel, allow):
+            continue
+        p = repo / rel
+        if not p.is_file():
+            continue
+        try:
+            data = p.read_bytes()
+        except OSError:
+            continue
+        imp_cnt = _wasm_import_count(data)
+        if imp_cnt is None:
+            errs.append(f"{rel}: malformed WASM binary header/section")
+        elif imp_cnt > 0:
+            errs.append(f"{rel}: {imp_cnt} JS import(s) found (expected 0; allowlist in .shift-left.json if intentional)")
+    return errs, []
+
+
+def check_js_syntax(repo: Path, files: List[str], cfg: Dict) -> Tuple[List[str], List[str]]:
+    skip = cfg.get("skip_paths", [])
+    js_files = [
+        rel for rel in files
+        if rel.lower().endswith(".js") and "node_modules/" not in rel and not _match_any(rel, skip)
+    ]
+    if not js_files:
+        return [], []
+    if shutil.which("node") is None:
+        return [], [f"node not on PATH; skipped js-syntax check ({len(js_files)} file(s))"]
+    errs: List[str] = []
+    for rel in js_files:
+        p = repo / rel
+        if not p.is_file():
+            continue
+        r = subprocess.run(["node", "--check", str(p)], capture_output=True, text=True)
+        if r.returncode != 0:
+            errs.append(f"{rel}: JS syntax error: {(r.stderr or r.stdout).strip()[:180]}")
+    return errs, []
+
+
+def _strip_lean_comments(src: str) -> str:
+    # Remove nested /- ... -/ block comments and -- ... line comments
+    out: List[str] = []
+    i = 0
+    n = len(src)
+    depth = 0
+    while i < n:
+        if depth == 0 and src[i : i + 2] == "--":
+            j = src.find("\n", i)
+            if j == -1:
+                break
+            out.append("\n")
+            i = j + 1
+        elif src[i : i + 2] == "/-":
+            depth += 1
+            i += 2
+        elif depth > 0 and src[i : i + 2] == "-/":
+            depth -= 1
+            i += 2
+        else:
+            if depth == 0:
+                out.append(src[i])
+            elif src[i] == "\n":
+                out.append("\n")
+            i += 1
+    return "".join(out)
+
+
+def check_lean4_integrity(repo: Path, files: List[str], cfg: Dict) -> Tuple[List[str], List[str]]:
+    skip = cfg.get("skip_paths", [])
+    errs: List[str] = []
+    for rel in files:
+        if not rel.lower().endswith(".lean") or _match_any(rel, skip):
+            continue
+        p = repo / rel
+        if not p.is_file():
+            continue
+        txt = _read_text_safe(p)
+        if txt is None:
+            continue
+        cleaned = _strip_lean_comments(txt)
+        for lineno, line in enumerate(cleaned.splitlines(), 1):
+            if re.search(r"\bsorry\b", line):
+                errs.append(f"{rel}:{lineno}: Lean 4 'sorry' placeholder forbidden")
+            if re.search(r"\baxiom\b", line):
+                errs.append(f"{rel}:{lineno}: Lean 4 'axiom' declaration forbidden")
+    return errs, []
+
+
 def check_readme_advisory(repo: Path) -> Tuple[List[str], List[str]]:
     warns: List[str] = []
     readme = repo / "README.md"
@@ -308,7 +445,7 @@ def check_readme_advisory(repo: Path) -> Tuple[List[str], List[str]]:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="XENO Ecosystem Shift-Left gate runner")
+    ap = argparse.ArgumentParser(description="XENO Ecosystem Shift-Left gate runner v2.0")
     ap.add_argument("--mode", choices=("pre-commit", "ci"), default="ci")
     ap.add_argument("--repo", default=".")
     args = ap.parse_args()
@@ -324,6 +461,9 @@ def main() -> int:
         ("cleanroom", *check_cleanroom(repo, files, skip)),
         ("avx512-ban", *check_avx512_flags(repo, files, cfg)),
         ("pages-html", *check_pages_html(repo, cfg)),
+        ("wasm-0imp", *check_wasm_zero_imports(repo, files, cfg)),
+        ("js-syntax", *check_js_syntax(repo, files, cfg)),
+        ("lean4", *check_lean4_integrity(repo, files, cfg)),
         ("python", *check_python(repo, files, cfg)),
         ("c-syntax", *check_c_syntax(repo, cfg)),
         ("readme-note", *check_readme_advisory(repo)),

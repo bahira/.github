@@ -29,6 +29,8 @@ jobs:
           git clone --depth 1 https://github.com/bahira/xeno-osfs.git xeno-osfs
           git clone --depth 1 https://github.com/bahira/xeno-lang.git xeno-lang
           git clone --depth 1 https://github.com/bahira/SpearVM.git SpearVM
+          git clone --depth 1 https://github.com/bahira/xeno-arch.git xeno-arch
+          git clone --depth 1 https://github.com/bahira/bahira.github.io.git bahira.github.io
 
       - name: Run cross-repo MD5/ABI & live Pages check
         run: |
@@ -37,4 +39,6 @@ jobs:
             --xeno-osfs xeno-osfs \
             --xeno-lang xeno-lang \
             --spearvm SpearVM \
+            --xeno-arch xeno-arch \
+            --pages-repo bahira.github.io \
             --check-pages

@@ -60,12 +60,26 @@ def _find_file(root: Path, filename: str) -> Optional[Path]:
     return matches[0] if matches else None
 
 
+XENO_ARCH_WASM_SHARED = [
+    "xib4_attn_spec.wasm",
+    "xib4_fused_quant.wasm",
+    "xib4_geom_lora.wasm",
+    "xib4_lazarus_proof.wasm",
+    "xib4_xl_simd128.wasm",
+    "xeno_soma_mem.wasm",
+    "xeno_soma_quant.wasm",
+    "xl_v15_bench.wasm",
+]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--xeno", default="xeno")
     ap.add_argument("--xeno-osfs", default="xeno-osfs")
     ap.add_argument("--xeno-lang", default="xeno-lang")
     ap.add_argument("--spearvm", default="SpearVM")
+    ap.add_argument("--xeno-arch", default="")
+    ap.add_argument("--pages-repo", default="")
     ap.add_argument("--check-pages", action="store_true")
     args = ap.parse_args()
 
@@ -127,6 +141,24 @@ def main() -> int:
             except (urllib.error.URLError, TimeoutError) as exc:
                 print(f"  [FAIL] ERR {url}: {exc}")
                 errors += 1
+
+    if args.xeno_arch and args.pages_repo:
+        print(f"\n=== 4. xeno-arch <-> bahira.github.io WASM Mirror MD5 Parity ({len(XENO_ARCH_WASM_SHARED)} files) ===")
+        xa_dir = Path(args.xeno_arch) / "native"
+        pg_dir = Path(args.pages_repo) / "wasm"
+        for name in XENO_ARCH_WASM_SHARED:
+            a = xa_dir / name
+            b = pg_dir / name
+            if not a.is_file() or not b.is_file():
+                print(f"  [FAIL] missing {name} (xeno-arch={a.is_file()} pages={b.is_file()})")
+                errors += 1
+                continue
+            ha, hb = _md5(a), _md5(b)
+            if ha != hb:
+                print(f"  [FAIL] DRIFT {name}: xeno-arch={ha} pages={hb}")
+                errors += 1
+            else:
+                print(f"  [PASS] {name} ({ha[:12]})")
 
     print(f"\n=== ECOSYSTEM PARITY SUMMARY: errors={errors} ===")
     return 1 if errors else 0
