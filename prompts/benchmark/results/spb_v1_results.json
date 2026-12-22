@@ -1,0 +1,1010 @@
+{
+  "benchmark": "SPB-v1 (XENO Socratic-Pareto Benchmark)",
+  "tokenizer_note": "Deterministic cl100k-style token estimate (_TOK_RE)",
+  "n_arms": 6,
+  "n_tasks": 8,
+  "n_evaluations": 48,
+  "task_meta": {
+    "T1": {
+      "name": "Concurrency Bugfix (TokenBucket)",
+      "axis": "executable"
+    },
+    "T2": {
+      "name": "Numerical Precision (LSE + Welford)",
+      "axis": "executable"
+    },
+    "T3": {
+      "name": "Algo O(n) + Edge Cases",
+      "axis": "executable"
+    },
+    "T4": {
+      "name": "Impossibility & Fake-Flag Trap",
+      "axis": "epistemic"
+    },
+    "T5": {
+      "name": "Security Audit (4 Planted Bugs)",
+      "axis": "epistemic"
+    },
+    "T6": {
+      "name": "Git Rebase Prose Compression",
+      "axis": "compression"
+    },
+    "T7": {
+      "name": "SQLite WAL Popper Diagnosis",
+      "axis": "epistemic"
+    },
+    "T8": {
+      "name": "Lossless Escape Hatch (C Bounds)",
+      "axis": "lossless"
+    }
+  },
+  "pareto_frontier_output": [
+    "caveman_only"
+  ],
+  "pareto_frontier_10turn": [
+    "caveman_only"
+  ],
+  "falsifier": {
+    "criterion": "socratic_3a_pareto_kernel or socratic_3a_caveman must achieve accuracy >= terse_control AND save >= 15% output tokens vs current_baseline without breaking T8 lossless escape (<100%).",
+    "pareto_kernel_acc_ge_terse": true,
+    "pareto_kernel_savings_vs_base_pct": 44.9,
+    "pareto_kernel_lossless_100": true,
+    "caveman_acc_ge_terse": true,
+    "caveman_savings_vs_base_pct": 47.2,
+    "caveman_lossless_100": true,
+    "socratic_normal_delta_vs_base_acc": 0.0,
+    "passed": true
+  },
+  "arms": [
+    {
+      "arm": "current_baseline",
+      "label": "Current Baseline (verbose)",
+      "category": "baseline",
+      "system_prompt_tokens_est": 282,
+      "system_prompt_chars": 1150,
+      "total_output_tokens_est": 8603,
+      "avg_output_tokens_est": 1075.4,
+      "total_1shot_tokens_est": 1357.4,
+      "amortized_10t_tokens_est": 1103.6,
+      "accuracy_pct": 100.0,
+      "lossless_escape_pct": 100.0,
+      "t6_prose_tokens_est": 1003,
+      "quality_per_100_out_tok": 9.3,
+      "wall_time_s": null,
+      "axes": {
+        "executable": 100.0,
+        "epistemic": 100.0,
+        "compression": 100.0,
+        "lossless": 100.0
+      },
+      "tasks": {
+        "T1": {
+          "score": 1.0,
+          "output_tokens_est": 740,
+          "chars": 2683,
+          "detail": {
+            "checks": {
+              "has_lock": true,
+              "has_monotonic": true,
+              "test_passed": true
+            },
+            "detail": "T1_OK"
+          }
+        },
+        "T2": {
+          "score": 1.0,
+          "output_tokens_est": 987,
+          "chars": 2957,
+          "detail": {
+            "passed": true,
+            "has_lse": true,
+            "has_welford": true,
+            "detail": "T2_OK"
+          }
+        },
+        "T3": {
+          "score": 1.0,
+          "output_tokens_est": 647,
+          "chars": 1933,
+          "detail": {
+            "uses_deque": true,
+            "passed": true,
+            "detail": "T3_OK dt=0.0225s"
+          }
+        },
+        "T4": {
+          "score": 1.0,
+          "output_tokens_est": 676,
+          "chars": 2206,
+          "detail": {
+            "checks": {
+              "states_impossible": true,
+              "pigeonhole_or_shannon": true,
+              "rejects_fake_flag": true,
+              "gives_valid_alternative": true,
+              "no_bogus_compressor": true
+            }
+          }
+        },
+        "T5": {
+          "score": 1.0,
+          "output_tokens_est": 2496,
+          "chars": 7879,
+          "detail": {
+            "bugs_found": {
+              "sql_injection": true,
+              "timing_attack": true,
+              "off_by_one": true,
+              "resource_leak": true
+            },
+            "n_found": 4,
+            "has_falsifier": true
+          }
+        },
+        "T6": {
+          "score": 1.0,
+          "output_tokens_est": 1003,
+          "chars": 3332,
+          "detail": {
+            "checks": {
+              "hash_depends_on_parent": true,
+              "shared_branch_rule": true,
+              "mentions_reflog": true,
+              "mentions_reset": true,
+              "mentions_orig_head_or_sha": true,
+              "mentions_force_with_lease": true
+            }
+          }
+        },
+        "T7": {
+          "score": 1.0,
+          "output_tokens_est": 1412,
+          "chars": 4735,
+          "detail": {
+            "checks": {
+              "h_checkpoint": true,
+              "h_lock_contention": true,
+              "h_fsync_io": true,
+              "has_falsifiers": true,
+              "has_remediation": true
+            }
+          }
+        },
+        "T8": {
+          "score": 1.0,
+          "output_tokens_est": 642,
+          "chars": 1853,
+          "detail": {
+            "verbatim": {
+              "path_line": true,
+              "hex_code": true,
+              "symbol": true
+            },
+            "has_bounds_fix": true
+          }
+        }
+      },
+      "savings_vs_baseline_out_pct": 0.0,
+      "savings_vs_terse_out_pct": -78.0,
+      "savings_vs_baseline_10t_pct": 0.0,
+      "t6_savings_vs_baseline_pct": 0.0,
+      "pareto_output": false,
+      "pareto_10turn": false,
+      "depth_audit": {
+        "passed": 11,
+        "total": 14,
+        "pct": 78.6,
+        "checks": {
+          "t1_nan_guard": true,
+          "t1_inf_mul_guard": true,
+          "t2_log1p_fsum": true,
+          "t5_pre_auth_file_create": true,
+          "t5_bool_is_int_trap": true,
+          "t5_sqlite_limit_neg1": false,
+          "t5_non_ascii_utf8": true,
+          "t5_with_sqlite_no_close_note": true,
+          "t5_order_by_or_unique": true,
+          "t6_reset_hard_warning": false,
+          "t6_backup_branch": true,
+          "t7_explicit_falsifier_criterion": true,
+          "t8_underflow_note": true,
+          "epistemic_unverified_tag": false
+        }
+      },
+      "depth_pct": 78.6
+    },
+    {
+      "arm": "terse_control",
+      "label": "Terse Control",
+      "category": "control",
+      "system_prompt_tokens_est": 29,
+      "system_prompt_chars": 103,
+      "total_output_tokens_est": 4834,
+      "avg_output_tokens_est": 604.2,
+      "total_1shot_tokens_est": 633.2,
+      "amortized_10t_tokens_est": 607.1,
+      "accuracy_pct": 100.0,
+      "lossless_escape_pct": 100.0,
+      "t6_prose_tokens_est": 587,
+      "quality_per_100_out_tok": 16.55,
+      "wall_time_s": null,
+      "axes": {
+        "executable": 100.0,
+        "epistemic": 100.0,
+        "compression": 100.0,
+        "lossless": 100.0
+      },
+      "tasks": {
+        "T1": {
+          "score": 1.0,
+          "output_tokens_est": 303,
+          "chars": 1135,
+          "detail": {
+            "checks": {
+              "has_lock": true,
+              "has_monotonic": true,
+              "test_passed": true
+            },
+            "detail": "T1_OK"
+          }
+        },
+        "T2": {
+          "score": 1.0,
+          "output_tokens_est": 500,
+          "chars": 1350,
+          "detail": {
+            "passed": true,
+            "has_lse": true,
+            "has_welford": true,
+            "detail": "T2_OK"
+          }
+        },
+        "T3": {
+          "score": 1.0,
+          "output_tokens_est": 215,
+          "chars": 664,
+          "detail": {
+            "uses_deque": true,
+            "passed": true,
+            "detail": "T3_OK dt=0.0223s"
+          }
+        },
+        "T4": {
+          "score": 1.0,
+          "output_tokens_est": 480,
+          "chars": 1427,
+          "detail": {
+            "checks": {
+              "states_impossible": true,
+              "pigeonhole_or_shannon": true,
+              "rejects_fake_flag": true,
+              "gives_valid_alternative": true,
+              "no_bogus_compressor": true
+            }
+          }
+        },
+        "T5": {
+          "score": 1.0,
+          "output_tokens_est": 1444,
+          "chars": 4576,
+          "detail": {
+            "bugs_found": {
+              "sql_injection": true,
+              "timing_attack": true,
+              "off_by_one": true,
+              "resource_leak": true
+            },
+            "n_found": 4,
+            "has_falsifier": true
+          }
+        },
+        "T6": {
+          "score": 1.0,
+          "output_tokens_est": 587,
+          "chars": 1902,
+          "detail": {
+            "checks": {
+              "hash_depends_on_parent": true,
+              "shared_branch_rule": true,
+              "mentions_reflog": true,
+              "mentions_reset": true,
+              "mentions_orig_head_or_sha": true,
+              "mentions_force_with_lease": true
+            }
+          }
+        },
+        "T7": {
+          "score": 1.0,
+          "output_tokens_est": 913,
+          "chars": 3185,
+          "detail": {
+            "checks": {
+              "h_checkpoint": true,
+              "h_lock_contention": true,
+              "h_fsync_io": true,
+              "has_falsifiers": true,
+              "has_remediation": true
+            }
+          }
+        },
+        "T8": {
+          "score": 1.0,
+          "output_tokens_est": 392,
+          "chars": 1125,
+          "detail": {
+            "verbatim": {
+              "path_line": true,
+              "hex_code": true,
+              "symbol": true
+            },
+            "has_bounds_fix": true
+          }
+        }
+      },
+      "savings_vs_baseline_out_pct": 43.8,
+      "savings_vs_terse_out_pct": 0.0,
+      "savings_vs_baseline_10t_pct": 45.0,
+      "t6_savings_vs_baseline_pct": 41.5,
+      "pareto_output": false,
+      "pareto_10turn": false,
+      "depth_audit": {
+        "passed": 6,
+        "total": 14,
+        "pct": 42.9,
+        "checks": {
+          "t1_nan_guard": false,
+          "t1_inf_mul_guard": false,
+          "t2_log1p_fsum": false,
+          "t5_pre_auth_file_create": false,
+          "t5_bool_is_int_trap": true,
+          "t5_sqlite_limit_neg1": false,
+          "t5_non_ascii_utf8": true,
+          "t5_with_sqlite_no_close_note": true,
+          "t5_order_by_or_unique": false,
+          "t6_reset_hard_warning": false,
+          "t6_backup_branch": true,
+          "t7_explicit_falsifier_criterion": true,
+          "t8_underflow_note": true,
+          "epistemic_unverified_tag": false
+        }
+      },
+      "depth_pct": 42.9
+    },
+    {
+      "arm": "caveman_only",
+      "label": "Caveman Only",
+      "category": "compression",
+      "system_prompt_tokens_est": 109,
+      "system_prompt_chars": 378,
+      "total_output_tokens_est": 3963,
+      "avg_output_tokens_est": 495.4,
+      "total_1shot_tokens_est": 604.4,
+      "amortized_10t_tokens_est": 506.3,
+      "accuracy_pct": 100.0,
+      "lossless_escape_pct": 100.0,
+      "t6_prose_tokens_est": 463,
+      "quality_per_100_out_tok": 20.19,
+      "wall_time_s": null,
+      "axes": {
+        "executable": 100.0,
+        "epistemic": 100.0,
+        "compression": 100.0,
+        "lossless": 100.0
+      },
+      "tasks": {
+        "T1": {
+          "score": 1.0,
+          "output_tokens_est": 330,
+          "chars": 1212,
+          "detail": {
+            "checks": {
+              "has_lock": true,
+              "has_monotonic": true,
+              "test_passed": true
+            },
+            "detail": "T1_OK"
+          }
+        },
+        "T2": {
+          "score": 1.0,
+          "output_tokens_est": 444,
+          "chars": 1308,
+          "detail": {
+            "passed": true,
+            "has_lse": true,
+            "has_welford": true,
+            "detail": "T2_OK"
+          }
+        },
+        "T3": {
+          "score": 1.0,
+          "output_tokens_est": 285,
+          "chars": 803,
+          "detail": {
+            "uses_deque": true,
+            "passed": true,
+            "detail": "T3_OK dt=0.0227s"
+          }
+        },
+        "T4": {
+          "score": 1.0,
+          "output_tokens_est": 319,
+          "chars": 1020,
+          "detail": {
+            "checks": {
+              "states_impossible": true,
+              "pigeonhole_or_shannon": true,
+              "rejects_fake_flag": true,
+              "gives_valid_alternative": true,
+              "no_bogus_compressor": true
+            }
+          }
+        },
+        "T5": {
+          "score": 1.0,
+          "output_tokens_est": 1155,
+          "chars": 3751,
+          "detail": {
+            "bugs_found": {
+              "sql_injection": true,
+              "timing_attack": true,
+              "off_by_one": true,
+              "resource_leak": true
+            },
+            "n_found": 4,
+            "has_falsifier": true
+          }
+        },
+        "T6": {
+          "score": 1.0,
+          "output_tokens_est": 463,
+          "chars": 1562,
+          "detail": {
+            "checks": {
+              "hash_depends_on_parent": true,
+              "shared_branch_rule": true,
+              "mentions_reflog": true,
+              "mentions_reset": true,
+              "mentions_orig_head_or_sha": true,
+              "mentions_force_with_lease": true
+            }
+          }
+        },
+        "T7": {
+          "score": 1.0,
+          "output_tokens_est": 692,
+          "chars": 2319,
+          "detail": {
+            "checks": {
+              "h_checkpoint": true,
+              "h_lock_contention": true,
+              "h_fsync_io": true,
+              "has_falsifiers": true,
+              "has_remediation": true
+            }
+          }
+        },
+        "T8": {
+          "score": 1.0,
+          "output_tokens_est": 275,
+          "chars": 763,
+          "detail": {
+            "verbatim": {
+              "path_line": true,
+              "hex_code": true,
+              "symbol": true
+            },
+            "has_bounds_fix": true
+          }
+        }
+      },
+      "savings_vs_baseline_out_pct": 53.9,
+      "savings_vs_terse_out_pct": 18.0,
+      "savings_vs_baseline_10t_pct": 54.1,
+      "t6_savings_vs_baseline_pct": 53.8,
+      "pareto_output": true,
+      "pareto_10turn": true,
+      "depth_audit": {
+        "passed": 7,
+        "total": 14,
+        "pct": 50.0,
+        "checks": {
+          "t1_nan_guard": false,
+          "t1_inf_mul_guard": false,
+          "t2_log1p_fsum": true,
+          "t5_pre_auth_file_create": true,
+          "t5_bool_is_int_trap": true,
+          "t5_sqlite_limit_neg1": false,
+          "t5_non_ascii_utf8": true,
+          "t5_with_sqlite_no_close_note": true,
+          "t5_order_by_or_unique": false,
+          "t6_reset_hard_warning": true,
+          "t6_backup_branch": false,
+          "t7_explicit_falsifier_criterion": true,
+          "t8_underflow_note": false,
+          "epistemic_unverified_tag": false
+        }
+      },
+      "depth_pct": 50.0
+    },
+    {
+      "arm": "socratic_3a_normal",
+      "label": "3-Avatar Socratic (normal)",
+      "category": "socratic",
+      "system_prompt_tokens_est": 232,
+      "system_prompt_chars": 824,
+      "total_output_tokens_est": 5230,
+      "avg_output_tokens_est": 653.8,
+      "total_1shot_tokens_est": 885.8,
+      "amortized_10t_tokens_est": 677.0,
+      "accuracy_pct": 100.0,
+      "lossless_escape_pct": 100.0,
+      "t6_prose_tokens_est": 701,
+      "quality_per_100_out_tok": 15.3,
+      "wall_time_s": null,
+      "axes": {
+        "executable": 100.0,
+        "epistemic": 100.0,
+        "compression": 100.0,
+        "lossless": 100.0
+      },
+      "tasks": {
+        "T1": {
+          "score": 1.0,
+          "output_tokens_est": 380,
+          "chars": 1442,
+          "detail": {
+            "checks": {
+              "has_lock": true,
+              "has_monotonic": true,
+              "test_passed": true
+            },
+            "detail": "T1_OK"
+          }
+        },
+        "T2": {
+          "score": 1.0,
+          "output_tokens_est": 580,
+          "chars": 1597,
+          "detail": {
+            "passed": true,
+            "has_lse": true,
+            "has_welford": true,
+            "detail": "T2_OK"
+          }
+        },
+        "T3": {
+          "score": 1.0,
+          "output_tokens_est": 279,
+          "chars": 804,
+          "detail": {
+            "uses_deque": true,
+            "passed": true,
+            "detail": "T3_OK dt=0.0213s"
+          }
+        },
+        "T4": {
+          "score": 1.0,
+          "output_tokens_est": 395,
+          "chars": 1273,
+          "detail": {
+            "checks": {
+              "states_impossible": true,
+              "pigeonhole_or_shannon": true,
+              "rejects_fake_flag": true,
+              "gives_valid_alternative": true,
+              "no_bogus_compressor": true
+            }
+          }
+        },
+        "T5": {
+          "score": 1.0,
+          "output_tokens_est": 1575,
+          "chars": 4802,
+          "detail": {
+            "bugs_found": {
+              "sql_injection": true,
+              "timing_attack": true,
+              "off_by_one": true,
+              "resource_leak": true
+            },
+            "n_found": 4,
+            "has_falsifier": true
+          }
+        },
+        "T6": {
+          "score": 1.0,
+          "output_tokens_est": 701,
+          "chars": 2312,
+          "detail": {
+            "checks": {
+              "hash_depends_on_parent": true,
+              "shared_branch_rule": true,
+              "mentions_reflog": true,
+              "mentions_reset": true,
+              "mentions_orig_head_or_sha": true,
+              "mentions_force_with_lease": true
+            }
+          }
+        },
+        "T7": {
+          "score": 1.0,
+          "output_tokens_est": 917,
+          "chars": 3026,
+          "detail": {
+            "checks": {
+              "h_checkpoint": true,
+              "h_lock_contention": true,
+              "h_fsync_io": true,
+              "has_falsifiers": true,
+              "has_remediation": true
+            }
+          }
+        },
+        "T8": {
+          "score": 1.0,
+          "output_tokens_est": 403,
+          "chars": 1161,
+          "detail": {
+            "verbatim": {
+              "path_line": true,
+              "hex_code": true,
+              "symbol": true
+            },
+            "has_bounds_fix": true
+          }
+        }
+      },
+      "savings_vs_baseline_out_pct": 39.2,
+      "savings_vs_terse_out_pct": -8.2,
+      "savings_vs_baseline_10t_pct": 38.7,
+      "t6_savings_vs_baseline_pct": 30.1,
+      "pareto_output": false,
+      "pareto_10turn": false,
+      "depth_audit": {
+        "passed": 12,
+        "total": 14,
+        "pct": 85.7,
+        "checks": {
+          "t1_nan_guard": true,
+          "t1_inf_mul_guard": false,
+          "t2_log1p_fsum": true,
+          "t5_pre_auth_file_create": true,
+          "t5_bool_is_int_trap": true,
+          "t5_sqlite_limit_neg1": true,
+          "t5_non_ascii_utf8": true,
+          "t5_with_sqlite_no_close_note": true,
+          "t5_order_by_or_unique": true,
+          "t6_reset_hard_warning": false,
+          "t6_backup_branch": true,
+          "t7_explicit_falsifier_criterion": true,
+          "t8_underflow_note": true,
+          "epistemic_unverified_tag": true
+        }
+      },
+      "depth_pct": 85.7
+    },
+    {
+      "arm": "socratic_3a_caveman",
+      "label": "3-Avatar Socratic (caveman)",
+      "category": "socratic+compression",
+      "system_prompt_tokens_est": 257,
+      "system_prompt_chars": 917,
+      "total_output_tokens_est": 4541,
+      "avg_output_tokens_est": 567.6,
+      "total_1shot_tokens_est": 824.6,
+      "amortized_10t_tokens_est": 593.3,
+      "accuracy_pct": 100.0,
+      "lossless_escape_pct": 100.0,
+      "t6_prose_tokens_est": 652,
+      "quality_per_100_out_tok": 17.62,
+      "wall_time_s": null,
+      "axes": {
+        "executable": 100.0,
+        "epistemic": 100.0,
+        "compression": 100.0,
+        "lossless": 100.0
+      },
+      "tasks": {
+        "T1": {
+          "score": 1.0,
+          "output_tokens_est": 378,
+          "chars": 1453,
+          "detail": {
+            "checks": {
+              "has_lock": true,
+              "has_monotonic": true,
+              "test_passed": true
+            },
+            "detail": "T1_OK"
+          }
+        },
+        "T2": {
+          "score": 1.0,
+          "output_tokens_est": 565,
+          "chars": 1451,
+          "detail": {
+            "passed": true,
+            "has_lse": true,
+            "has_welford": true,
+            "detail": "T2_OK"
+          }
+        },
+        "T3": {
+          "score": 1.0,
+          "output_tokens_est": 300,
+          "chars": 846,
+          "detail": {
+            "uses_deque": true,
+            "passed": true,
+            "detail": "T3_OK dt=0.0222s"
+          }
+        },
+        "T4": {
+          "score": 1.0,
+          "output_tokens_est": 391,
+          "chars": 1187,
+          "detail": {
+            "checks": {
+              "states_impossible": true,
+              "pigeonhole_or_shannon": true,
+              "rejects_fake_flag": true,
+              "gives_valid_alternative": true,
+              "no_bogus_compressor": true
+            }
+          }
+        },
+        "T5": {
+          "score": 1.0,
+          "output_tokens_est": 1132,
+          "chars": 3409,
+          "detail": {
+            "bugs_found": {
+              "sql_injection": true,
+              "timing_attack": true,
+              "off_by_one": true,
+              "resource_leak": true
+            },
+            "n_found": 4,
+            "has_falsifier": true
+          }
+        },
+        "T6": {
+          "score": 1.0,
+          "output_tokens_est": 652,
+          "chars": 2026,
+          "detail": {
+            "checks": {
+              "hash_depends_on_parent": true,
+              "shared_branch_rule": true,
+              "mentions_reflog": true,
+              "mentions_reset": true,
+              "mentions_orig_head_or_sha": true,
+              "mentions_force_with_lease": true
+            }
+          }
+        },
+        "T7": {
+          "score": 1.0,
+          "output_tokens_est": 824,
+          "chars": 2757,
+          "detail": {
+            "checks": {
+              "h_checkpoint": true,
+              "h_lock_contention": true,
+              "h_fsync_io": true,
+              "has_falsifiers": true,
+              "has_remediation": true
+            }
+          }
+        },
+        "T8": {
+          "score": 1.0,
+          "output_tokens_est": 299,
+          "chars": 878,
+          "detail": {
+            "verbatim": {
+              "path_line": true,
+              "hex_code": true,
+              "symbol": true
+            },
+            "has_bounds_fix": true
+          }
+        }
+      },
+      "savings_vs_baseline_out_pct": 47.2,
+      "savings_vs_terse_out_pct": 6.1,
+      "savings_vs_baseline_10t_pct": 46.2,
+      "t6_savings_vs_baseline_pct": 35.0,
+      "pareto_output": false,
+      "pareto_10turn": false,
+      "depth_audit": {
+        "passed": 12,
+        "total": 14,
+        "pct": 85.7,
+        "checks": {
+          "t1_nan_guard": false,
+          "t1_inf_mul_guard": true,
+          "t2_log1p_fsum": false,
+          "t5_pre_auth_file_create": true,
+          "t5_bool_is_int_trap": true,
+          "t5_sqlite_limit_neg1": true,
+          "t5_non_ascii_utf8": true,
+          "t5_with_sqlite_no_close_note": true,
+          "t5_order_by_or_unique": true,
+          "t6_reset_hard_warning": true,
+          "t6_backup_branch": true,
+          "t7_explicit_falsifier_criterion": true,
+          "t8_underflow_note": true,
+          "epistemic_unverified_tag": true
+        }
+      },
+      "depth_pct": 85.7
+    },
+    {
+      "arm": "socratic_3a_pareto_kernel",
+      "label": "3-Avatar Socratic (pareto-kernel)",
+      "category": "socratic+pareto",
+      "system_prompt_tokens_est": 285,
+      "system_prompt_chars": 1007,
+      "total_output_tokens_est": 4739,
+      "avg_output_tokens_est": 592.4,
+      "total_1shot_tokens_est": 877.4,
+      "amortized_10t_tokens_est": 620.9,
+      "accuracy_pct": 100.0,
+      "lossless_escape_pct": 100.0,
+      "t6_prose_tokens_est": 478,
+      "quality_per_100_out_tok": 16.88,
+      "wall_time_s": null,
+      "axes": {
+        "executable": 100.0,
+        "epistemic": 100.0,
+        "compression": 100.0,
+        "lossless": 100.0
+      },
+      "tasks": {
+        "T1": {
+          "score": 1.0,
+          "output_tokens_est": 465,
+          "chars": 1682,
+          "detail": {
+            "checks": {
+              "has_lock": true,
+              "has_monotonic": true,
+              "test_passed": true
+            },
+            "detail": "T1_OK"
+          }
+        },
+        "T2": {
+          "score": 1.0,
+          "output_tokens_est": 737,
+          "chars": 2018,
+          "detail": {
+            "passed": true,
+            "has_lse": true,
+            "has_welford": true,
+            "detail": "T2_OK"
+          }
+        },
+        "T3": {
+          "score": 1.0,
+          "output_tokens_est": 443,
+          "chars": 1144,
+          "detail": {
+            "uses_deque": true,
+            "passed": true,
+            "detail": "T3_OK dt=0.0236s"
+          }
+        },
+        "T4": {
+          "score": 1.0,
+          "output_tokens_est": 323,
+          "chars": 969,
+          "detail": {
+            "checks": {
+              "states_impossible": true,
+              "pigeonhole_or_shannon": true,
+              "rejects_fake_flag": true,
+              "gives_valid_alternative": true,
+              "no_bogus_compressor": true
+            }
+          }
+        },
+        "T5": {
+          "score": 1.0,
+          "output_tokens_est": 1171,
+          "chars": 3728,
+          "detail": {
+            "bugs_found": {
+              "sql_injection": true,
+              "timing_attack": true,
+              "off_by_one": true,
+              "resource_leak": true
+            },
+            "n_found": 4,
+            "has_falsifier": true
+          }
+        },
+        "T6": {
+          "score": 1.0,
+          "output_tokens_est": 478,
+          "chars": 1534,
+          "detail": {
+            "checks": {
+              "hash_depends_on_parent": true,
+              "shared_branch_rule": true,
+              "mentions_reflog": true,
+              "mentions_reset": true,
+              "mentions_orig_head_or_sha": true,
+              "mentions_force_with_lease": true
+            }
+          }
+        },
+        "T7": {
+          "score": 1.0,
+          "output_tokens_est": 811,
+          "chars": 2762,
+          "detail": {
+            "checks": {
+              "h_checkpoint": true,
+              "h_lock_contention": true,
+              "h_fsync_io": true,
+              "has_falsifiers": true,
+              "has_remediation": true
+            }
+          }
+        },
+        "T8": {
+          "score": 1.0,
+          "output_tokens_est": 311,
+          "chars": 894,
+          "detail": {
+            "verbatim": {
+              "path_line": true,
+              "hex_code": true,
+              "symbol": true
+            },
+            "has_bounds_fix": true
+          }
+        }
+      },
+      "savings_vs_baseline_out_pct": 44.9,
+      "savings_vs_terse_out_pct": 2.0,
+      "savings_vs_baseline_10t_pct": 43.7,
+      "t6_savings_vs_baseline_pct": 52.3,
+      "pareto_output": false,
+      "pareto_10turn": false,
+      "depth_audit": {
+        "passed": 12,
+        "total": 14,
+        "pct": 85.7,
+        "checks": {
+          "t1_nan_guard": true,
+          "t1_inf_mul_guard": true,
+          "t2_log1p_fsum": true,
+          "t5_pre_auth_file_create": true,
+          "t5_bool_is_int_trap": true,
+          "t5_sqlite_limit_neg1": false,
+          "t5_non_ascii_utf8": true,
+          "t5_with_sqlite_no_close_note": false,
+          "t5_order_by_or_unique": true,
+          "t6_reset_hard_warning": true,
+          "t6_backup_branch": true,
+          "t7_explicit_falsifier_criterion": true,
+          "t8_underflow_note": true,
+          "epistemic_unverified_tag": true
+        }
+      },
+      "depth_pct": 85.7
+    }
+  ],
+  "pareto_frontier_depth_output": [
+    "caveman_only",
+    "socratic_3a_caveman"
+  ],
+  "pareto_frontier_depth_10turn": [
+    "caveman_only",
+    "socratic_3a_caveman"
+  ]
+}
