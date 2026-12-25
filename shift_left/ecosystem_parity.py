@@ -48,6 +48,13 @@ OBSERVATORY_URLS = [
     "https://bahira.github.io/xeno-jepa/",
     "https://bahira.github.io/xeno-video/",
     "https://bahira.github.io/xeno-db/",
+    "https://bahira.github.io/superspear/",
+    "https://bahira.github.io/experiments/",
+    "https://bahira.github.io/xeno-showcase/",
+    "https://bahira.github.io/xeno-audit-cli/",
+    "https://bahira.github.io/xeno-arch/",
+    "https://bahira.github.io/xeno-olap-wasm/",
+    "https://bahira.github.io/xpv4-quantum-d128/",
 ]
 
 
@@ -127,7 +134,7 @@ def main() -> int:
         print(f"  [PASS] 3/3 identical MD5: {next(iter(hashes.values()))}")
 
     if args.check_pages:
-        print("\n=== 3. Live 13-Site Observatory HTTP Check ===")
+        print(f"\n=== 3. Live {len(OBSERVATORY_URLS)}-Site Observatory HTTP Check ===")
         for url in OBSERVATORY_URLS:
             try:
                 req = urllib.request.Request(url, headers={"User-Agent": "xeno-shift-left/1.0"})

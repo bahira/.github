@@ -444,8 +444,94 @@ def check_readme_advisory(repo: Path) -> Tuple[List[str], List[str]]:
     return [], warns
 
 
+def _detect_repo_license(repo: Path, cfg: Dict) -> str:
+    explicit = str(cfg.get("license") or "").strip()
+    if explicit:
+        return explicit.upper()
+    for fname in ("LICENSE", "LICENSE.md", "LICENSE.txt"):
+        p = repo / fname
+        if p.is_file():
+            txt = (_read_text_safe(p) or "")[:800].upper()
+            if "AFFERO" in txt:
+                return "AGPL-3.0"
+            if "APACHE LICENSE" in txt:
+                return "APACHE-2.0"
+            if "MIT LICENSE" in txt or "PERMISSION IS HEREBY GRANTED, FREE OF CHARGE" in txt:
+                return "MIT"
+            if "GNU GENERAL PUBLIC LICENSE" in txt:
+                return "GPL"
+    for fname in ("pyproject.toml", "package.json"):
+        p = repo / fname
+        if p.is_file():
+            txt = (_read_text_safe(p) or "")[:2000].upper()
+            if "AGPL" in txt:
+                return "AGPL-3.0"
+            if "APACHE-2.0" in txt or "APACHE 2.0" in txt:
+                return "APACHE-2.0"
+            if re.search(r'["\']MIT["\']', txt):
+                return "MIT"
+    return "UNKNOWN"
+
+
+_LIC_SRC_EXTS = (".c", ".h", ".cpp", ".cu", ".py", ".rs", ".ts", ".js", ".xl", ".s", ".sh", ".cmake")
+_LIC_SRC_NAMES = {"makefile", "cmakelists.txt", "pyproject.toml", "package.json"}
+# Regexes built via concatenation so shift_left.py never self-triggers.
+_COPYLEFT_HDR_RX = re.compile(
+    "(?:SPDX-License-Identifier:[^\\n]*(?:A?" + "GPL)"
+    "|GNU " + "AFFERO GENERAL PUBLIC LICENSE"
+    "|GNU " + "GENERAL PUBLIC LICENSE)",
+    re.I,
+)
+_AGPL_REF_RX = re.compile(
+    "(?:#\\s*include\\s*[<\"][^>\"]*(?:va" + "ektor|xeno_ar" + "ch|xib" + "4_)[^>\"]*[>\"]"
+    "|^\\s*(?:from|import)\\s+(?:va" + "ektor|xeno_ar" + "ch|xib" + "4_)\\b)",
+    re.I,
+)
+
+
+_LIC_ALLOWED_CTX = re.compile(
+    r"\b(?:zero|no|without|avoid|never|clean[- ]room|non[- ]copied|not\s+copied|disclaimer|guard|ban|license\s+check)\b",
+    re.I,
+)
+
+
+def check_license_boundary(repo: Path, files: List[str], cfg: Dict) -> Tuple[List[str], List[str]]:
+    lic = _detect_repo_license(repo, cfg)
+    if lic not in ("MIT", "APACHE-2.0"):
+        return [], []
+    allow_refs = cfg.get("allow_license_refs", [])
+    errs: List[str] = []
+    for rel in files:
+        low = rel.lower()
+        base = os.path.basename(low)
+        if (
+            rel.endswith("shift_left.py")
+            or rel.endswith("test_shift_left.py")
+            or low.startswith("docs/")
+            or base.startswith("readme")
+            or _match_any(rel, allow_refs)
+        ):
+            continue
+        if not (low.endswith(_LIC_SRC_EXTS) or base in _LIC_SRC_NAMES):
+            continue
+        p = repo / rel
+        if not p.is_file() or p.stat().st_size > 2 * 1024 * 1024:
+            continue
+        txt = _read_text_safe(p)
+        if txt is None:
+            continue
+        for lineno, line in enumerate(txt.splitlines(), 1):
+            if _LIC_ALLOWED_CTX.search(line):
+                continue
+            if _COPYLEFT_HDR_RX.search(line):
+                errs.append(f"{rel}:{lineno}: copyleft license marker inside {lic} repo")
+            elif _AGPL_REF_RX.search(line):
+                errs.append(f"{rel}:{lineno}: direct import/include from AGPL repo inside {lic} repo")
+    return errs, []
+
+
 def main() -> int:
-    ap = argparse.ArgumentParser(description="XENO Ecosystem Shift-Left gate runner v2.0")
+    ap = argparse.ArgumentParser(description="XENO Ecosystem Shift-Left gate runner v2.1")
     ap.add_argument("--mode", choices=("pre-commit", "ci"), default="ci")
     ap.add_argument("--repo", default=".")
     args = ap.parse_args()
@@ -459,6 +545,7 @@ def main() -> int:
         ("secrets", *check_secrets(repo, files, skip)),
         ("binaries", *check_binaries(repo, files, cfg)),
         ("cleanroom", *check_cleanroom(repo, files, skip)),
+        ("license-mit", *check_license_boundary(repo, files, cfg)),
         ("avx512-ban", *check_avx512_flags(repo, files, cfg)),
         ("pages-html", *check_pages_html(repo, cfg)),
         ("wasm-0imp", *check_wasm_zero_imports(repo, files, cfg)),
