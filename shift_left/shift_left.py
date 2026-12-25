@@ -482,11 +482,6 @@ _COPYLEFT_HDR_RX = re.compile(
     "|GNU " + "GENERAL PUBLIC LICENSE)",
     re.I,
 )
-_AGPL_REF_RX = re.compile(
-    "(?:#\\s*include\\s*[<\"][^>\"]*(?:va" + "ektor|xeno_ar" + "ch|xib" + "4_)[^>\"]*[>\"]"
-    "|^\\s*(?:from|import)\\s+(?:va" + "ektor|xeno_ar" + "ch|xib" + "4_)\\b)",
-    re.I,
-)
 
 
 _LIC_ALLOWED_CTX = re.compile(
@@ -497,6 +492,8 @@ _LIC_ALLOWED_CTX = re.compile(
 
 def check_license_boundary(repo: Path, files: List[str], cfg: Dict) -> Tuple[List[str], List[str]]:
     lic = _detect_repo_license(repo, cfg)
+    if lic == "AGPL-3.0":
+        return ["LICENSE: AGPL-3.0 is disallowed in XENO ecosystem (MIT-only policy)"], []
     if lic not in ("MIT", "APACHE-2.0"):
         return [], []
     allow_refs = cfg.get("allow_license_refs", [])
@@ -525,8 +522,6 @@ def check_license_boundary(repo: Path, files: List[str], cfg: Dict) -> Tuple[Lis
                 continue
             if _COPYLEFT_HDR_RX.search(line):
                 errs.append(f"{rel}:{lineno}: copyleft license marker inside {lic} repo")
-            elif _AGPL_REF_RX.search(line):
-                errs.append(f"{rel}:{lineno}: direct import/include from AGPL repo inside {lic} repo")
     return errs, []
 
 

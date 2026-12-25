@@ -29,7 +29,8 @@ class LicenseBoundaryTests(unittest.TestCase):
             _init_repo(r, {
                 "LICENSE": MIT_TEXT,
                 "src/main.c": "// SPDX-License-Identifier: MIT\nint main(void) { return 0; }\n",
-                "pkg/mod.py": "# clean module\ndef ok():\n    return 1\n",
+                "pkg/mod.py": "import xeno_arch\n",
+                "src/geom.c": '#include "vaektor/se3.h"\n',
             })
             errs, _ = shift_left.check_license_boundary(r, shift_left._git_files(r, "ci"), {})
             self.assertEqual(errs, [])
@@ -45,28 +46,27 @@ class LicenseBoundaryTests(unittest.TestCase):
             self.assertEqual(len(errs), 1)
             self.assertIn("copyleft", errs[0])
 
-    def test_mit_repo_rejects_agpl_import(self) -> None:
+    def test_mit_repo_rejects_gpl_header(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             r = Path(td)
             _init_repo(r, {
                 "LICENSE": MIT_TEXT,
-                "pkg/bad.py": "import xeno_arch\n",
-                "src/bad.c": '#include "vaektor/se3.h"\n',
+                "src/bad.c": "// SPDX-License-Identifier: GPL-3.0-only\nint f(void) { return 0; }\n",
             })
             errs, _ = shift_left.check_license_boundary(r, shift_left._git_files(r, "ci"), {})
-            self.assertEqual(len(errs), 2)
-            self.assertTrue(all("AGPL" in e for e in errs))
+            self.assertEqual(len(errs), 1)
+            self.assertIn("copyleft", errs[0])
 
-    def test_agpl_repo_allows_agpl_header_and_self_import(self) -> None:
+    def test_agpl_root_license_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             r = Path(td)
             _init_repo(r, {
                 "LICENSE": AGPL_TEXT,
-                "src/ok.c": '// SPDX-License-Identifier: AGPL-3.0-only\n#include "vaektor/se3.h"\n',
-                "pkg/ok.py": "import xeno_arch\n",
+                "src/ok.c": "int f(void) { return 0; }\n",
             })
             errs, _ = shift_left.check_license_boundary(r, shift_left._git_files(r, "ci"), {})
-            self.assertEqual(errs, [])
+            self.assertEqual(len(errs), 1)
+            self.assertIn("AGPL-3.0 is disallowed", errs[0])
 
 
 if __name__ == "__main__":
