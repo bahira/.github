@@ -7,9 +7,7 @@ on:
 
 jobs:
   welcome:
-    if: >
-      (github.event_name == 'issues' && github.event.action == 'opened') ||
-      (github.event_name == 'pull_request_target' && github.event.action == 'opened')
+    if: github.event_name == 'issues' && github.event.action == 'opened'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/github-script@v7
@@ -17,33 +15,18 @@ jobs:
           script: |
             const firstTime = ['NONE', 'FIRST_TIMER', 'FIRST_TIME_CONTRIBUTOR'];
             const hub = `https://github.com/${context.repo.owner}/.github`;
-            if (context.eventName === 'issues') {
-              const issue = context.payload.issue;
-              if (!firstTime.includes(issue.author_association)) return;
-              await github.rest.issues.createComment({
-                ...context.repo,
-                issue_number: issue.number,
-                body: [
-                  `Thanks for opening this, @${issue.user.login} 👋`,
-                  '',
-                  `If this is your first time here: the account-wide [CONTRIBUTING guide](${hub}) covers the workflow, and issues labeled \`good first issue\` are scoped for newcomers.`,
-                  'A maintainer will triage this soon.',
-                ].join('\n'),
-              });
-            } else {
-              const pr = context.payload.pull_request;
-              if (!firstTime.includes(pr.author_association)) return;
-              await github.rest.issues.createComment({
-                ...context.repo,
-                issue_number: pr.number,
-                body: [
-                  `Thanks for the pull request, @${pr.user.login} 🎉`,
-                  '',
-                  'CI will run shortly. Before review: keep it focused, tested, and linked to an issue.',
-                  `The [CONTRIBUTING guide](${hub}) has the details.`,
-                ].join('\n'),
-              });
-            }
+            const issue = context.payload.issue;
+            if (!firstTime.includes(issue.author_association)) return;
+            await github.rest.issues.createComment({
+              ...context.repo,
+              issue_number: issue.number,
+              body: [
+                `Thanks for opening this, @${issue.user.login} 👋`,
+                '',
+                `If this is your first time here: the account-wide [CONTRIBUTING guide](${hub}) covers the workflow, and issues labeled \`good first issue\` are scoped for newcomers.`,
+                'A maintainer will triage this soon.',
+              ].join('\n'),
+            });
 
   good-first-issue:
     if: github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == 'good first issue'
