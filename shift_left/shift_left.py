@@ -209,7 +209,19 @@ def check_pages_html(repo: Path, cfg: Dict) -> Tuple[List[str], List[str]]:
         html = _read_text_safe(p)
         if html is None:
             continue
-        ext_cdn = re.findall(r'<(?:script|link)[^>]+(?:src|href)=["\']https?://[^"\']+', html, re.I)
+        ext_cdn: List[str] = []
+        for m in re.finditer(r'<(script|link)\b[^>]*>', html, re.I):
+            tag_name = m.group(1).lower()
+            tag_str = m.group(0)
+            if not re.search(r'(?<![\w-])(?:src|href)\s*=\s*["\']?https?://', tag_str, re.I):
+                continue
+            if tag_name == "link":
+                rel_m = re.search(r'(?<![\w-])rel\s*=\s*(?:["\']([^"\']*)["\']|([^\s>]+))', tag_str, re.I)
+                if rel_m:
+                    rel_val = (rel_m.group(1) if rel_m.group(1) is not None else rel_m.group(2)).strip().lower()
+                    if rel_val == "canonical":
+                        continue
+            ext_cdn.append(tag_str)
         if ext_cdn:
             errs.append(f"{rel}: external CDN reference(s) found: {ext_cdn[0][:80]}")
         for tag in _CORE_TAGS:
@@ -234,20 +246,35 @@ def check_pages_html(repo: Path, cfg: Dict) -> Tuple[List[str], List[str]]:
         dups = sorted(k for k, v in seen_ids.items() if v > 1)
         if dups:
             errs.append(f"{rel}: duplicate HTML id(s): {', '.join(dups[:8])}")
-        if has_node:
-            for idx, script in enumerate(re.findall(r"<script[^>]*>(.*?)</script>", html, re.S | re.I)):
-                if not script.strip():
-                    continue
-                with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as tf:
-                    tf.write(script)
-                    tmp_path = tf.name
+        skipped_js = False
+        for idx, sm in enumerate(re.finditer(r"<script\b([^>]*)>(.*?)</script>", html, re.S | re.I)):
+            attrs, script = sm.group(1), sm.group(2)
+            if not script.strip():
+                continue
+            type_m = re.search(r'(?<![\w-])type\s*=\s*(?:["\']([^"\']*)["\']|([^\s>]+))', attrs, re.I)
+            script_type = (
+                (type_m.group(1) if type_m.group(1) is not None else type_m.group(2)).split(";", 1)[0].strip().lower()
+                if type_m else ""
+            )
+            if script_type in ("application/ld+json", "application/json"):
                 try:
-                    r = subprocess.run(["node", "--check", tmp_path], capture_output=True, text=True)
-                    if r.returncode != 0:
-                        errs.append(f"{rel}: inline script #{idx} JS syntax error: {r.stderr.strip()[:160]}")
-                finally:
-                    Path(tmp_path).unlink(missing_ok=True)
-        elif re.search(r"<script[^>]*>.*?</script>", html, re.S | re.I):
+                    json.loads(script)
+                except ValueError as exc:
+                    errs.append(f"{rel}: inline script #{idx} invalid JSON ({script_type}): {str(exc)[:160]}")
+                continue
+            if not has_node:
+                skipped_js = True
+                continue
+            with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as tf:
+                tf.write(script)
+                tmp_path = tf.name
+            try:
+                r = subprocess.run(["node", "--check", tmp_path], capture_output=True, text=True)
+                if r.returncode != 0:
+                    errs.append(f"{rel}: inline script #{idx} JS syntax error: {r.stderr.strip()[:160]}")
+            finally:
+                Path(tmp_path).unlink(missing_ok=True)
+        if skipped_js:
             warns.append(f"{rel}: node not on PATH; skipped inline JS syntax check")
     return errs, warns
 
