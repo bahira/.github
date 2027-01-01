@@ -69,5 +69,87 @@ class LicenseBoundaryTests(unittest.TestCase):
             self.assertIn("AGPL-3.0 is disallowed", errs[0])
 
 
+class ArchDagTests(unittest.TestCase):
+    def test_absent_config_noop(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            r = Path(td)
+            _init_repo(r, {"core/a.h": '#include "b.h"\n', "core/b.h": '#include "a.h"\n'})
+            errs, warns = shift_left.check_arch_dag(r, shift_left._git_files(r, "ci"), {})
+            self.assertEqual(errs, [])
+            self.assertEqual(warns, [])
+
+    def test_acyclic_headers_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            r = Path(td)
+            _init_repo(r, {
+                "core/base.h": "// #include \"top.h\"\nint x;\n",
+                "core/mid.h": '#include "base.h"\n',
+                "core/top.h": '#include "mid.h"\n#include "base.h"\n',
+            })
+            cfg = {"arch_dag": {"header_cycle_dirs": ["core"]}}
+            errs, warns = shift_left.check_arch_dag(r, shift_left._git_files(r, "ci"), cfg)
+            self.assertEqual(errs, [])
+            self.assertEqual(warns, [])
+
+    def test_detects_2_and_3_node_cycles(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            r = Path(td)
+            _init_repo(r, {
+                "core/a.h": '#include "b.h"\n',
+                "core/b.h": '#include "a.h"\n',
+                "core/x.h": '#include "y.h"\n',
+                "core/y.h": '#include "z.h"\n',
+                "core/z.h": '#include "x.h"\n',
+            })
+            cfg = {"arch_dag": {"header_cycle_dirs": ["core"]}}
+            errs, _ = shift_left.check_arch_dag(r, shift_left._git_files(r, "ci"), cfg)
+            self.assertEqual(len(errs), 2)
+            joined = "\n".join(errs)
+            self.assertIn("core/a.h -> core/b.h -> core/a.h", joined)
+            self.assertIn("core/x.h -> core/y.h -> core/z.h -> core/x.h", joined)
+
+    def test_header_levels_monotonicity(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            r = Path(td)
+            _init_repo(r, {
+                "core/l0a.h": '#include "l1.h"\n',
+                "core/l1.h": '#include "l1b.h"\n#include "l0b.h"\n',
+                "core/l1b.h": "int ok;\n",
+                "core/l0b.h": "int ok2;\n",
+            })
+            cfg = {
+                "arch_dag": {
+                    "header_levels": {
+                        "core/l0a.h": 0,
+                        "core/l0b.h": 0,
+                        "core/l1.h": 1,
+                        "core/l1b.h": 1,
+                    }
+                }
+            }
+            errs, _ = shift_left.check_arch_dag(r, shift_left._git_files(r, "ci"), cfg)
+            self.assertEqual(len(errs), 2)
+            self.assertTrue(any("core/l0a.h (level 0) includes core/l1.h (level 1)" in e for e in errs))
+            self.assertTrue(any("core/l1.h (level 1) includes core/l1b.h (level 1)" in e for e in errs))
+
+    def test_forbid_getenv_paths_ignores_comments_and_unlisted(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            r = Path(td)
+            _init_repo(r, {
+                "core/pure.h": (
+                    "// getenv(\"IGNORED\")\n"
+                    "/* std::setenv(\"A\", \"B\", 1); */\n"
+                    "const char *p = getenv(\"BAD\");\n"
+                    "int s = setenv(\"K\", \"V\", 1);\n"
+                ),
+                "core/other.h": "const char *ok = getenv(\"ALLOWED\");\n",
+            })
+            cfg = {"arch_dag": {"forbid_getenv_paths": ["core/pure.h"]}}
+            errs, _ = shift_left.check_arch_dag(r, shift_left._git_files(r, "ci"), cfg)
+            self.assertEqual(len(errs), 2)
+            self.assertTrue(any("core/pure.h:3:" in e for e in errs))
+            self.assertTrue(any("core/pure.h:4:" in e for e in errs))
+
+
 if __name__ == "__main__":
     unittest.main()

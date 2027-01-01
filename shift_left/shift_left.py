@@ -552,8 +552,171 @@ def check_license_boundary(repo: Path, files: List[str], cfg: Dict) -> Tuple[Lis
     return errs, []
 
 
+def _strip_c_comments(src: str) -> str:
+    """Replace C/C++ comments with spaces while preserving newlines for line numbering."""
+    out: List[str] = []
+    i = 0
+    n = len(src)
+    while i < n:
+        ch = src[i]
+        nxt = src[i + 1] if i + 1 < n else ""
+        if ch == "/" and nxt == "/":
+            j = src.find("\n", i)
+            if j == -1:
+                break
+            out.append("\n")
+            i = j + 1
+        elif ch == "/" and nxt == "*":
+            j = src.find("*/", i + 2)
+            if j == -1:
+                out.append("\n" * src[i:].count("\n"))
+                break
+            out.append("\n" * src[i : j + 2].count("\n"))
+            i = j + 2
+        elif ch in ('"', "'"):
+            # Preserve string/char literals so comment tokens inside strings don't corrupt stripping
+            quote = ch
+            out.append(ch)
+            i += 1
+            while i < n:
+                c = src[i]
+                out.append(c)
+                if c == "\\" and i + 1 < n:
+                    out.append(src[i + 1])
+                    i += 2
+                    continue
+                if c == quote:
+                    i += 1
+                    break
+                i += 1
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
+_LOCAL_INCLUDE_RX = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.M)
+_FORBID_ENV_RX = re.compile(r"\b(?:std::)?(?:getenv|setenv|putenv)\s*\(")
+
+
+def check_arch_dag(repo: Path, files: List[str], cfg: Dict) -> Tuple[List[str], List[str]]:
+    """Opt-in C/C++ include-DAG cycle check, level monotonicity, and getenv ban."""
+    dag_cfg = cfg.get("arch_dag")
+    if not dag_cfg or not isinstance(dag_cfg, dict):
+        return [], []
+
+    errs: List[str] = []
+    cycle_dirs = [str(d).strip("/") for d in dag_cfg.get("header_cycle_dirs", []) if str(d).strip("/")]
+    header_levels: Dict[str, int] = {
+        str(k): int(v) for k, v in (dag_cfg.get("header_levels") or {}).items()
+    }
+    forbid_env_pats: List[str] = [str(p) for p in dag_cfg.get("forbid_getenv_paths", [])]
+
+    file_set = set(files)
+    # Build header map for cycle checking and level validation
+    target_headers = set()
+    for rel in files:
+        if not rel.endswith((".h", ".hpp")):
+            continue
+        if any(rel.startswith(d + "/") for d in cycle_dirs) or rel in header_levels:
+            target_headers.add(rel)
+
+    graph: Dict[str, List[str]] = {}
+    for rel in sorted(target_headers):
+        p = repo / rel
+        if not p.is_file():
+            continue
+        raw = _read_text_safe(p)
+        if raw is None:
+            continue
+        cleaned = _strip_c_comments(raw)
+        base_dir = rel.rsplit("/", 1)[0] if "/" in rel else ""
+        deps: List[str] = []
+        seen_deps = set()
+        for m in _LOCAL_INCLUDE_RX.finditer(cleaned):
+            inc = m.group(1)
+            resolved: Optional[str] = None
+            cands = []
+            if base_dir:
+                cands.append(os.path.normpath(f"{base_dir}/{inc}").replace("\\", "/"))
+            else:
+                cands.append(os.path.normpath(inc).replace("\\", "/"))
+            for d in cycle_dirs:
+                cands.append(os.path.normpath(f"{d}/{inc}").replace("\\", "/"))
+            for cand in cands:
+                if cand in target_headers or cand in file_set:
+                    resolved = cand
+                    break
+            if resolved is not None and resolved not in seen_deps:
+                seen_deps.add(resolved)
+                deps.append(resolved)
+        graph[rel] = deps
+
+    # Sub-rule 1: circular #include detection via deterministic 3-color DFS
+    if cycle_dirs:
+        cycle_headers = {h for h in target_headers if any(h.startswith(d + "/") for d in cycle_dirs)}
+        state: Dict[str, int] = {}
+        reported_cycles = set()
+
+        def dfs(u: str, path: List[str]) -> None:
+            state[u] = 1
+            for v in graph.get(u, []):
+                if v not in cycle_headers:
+                    continue
+                st = state.get(v, 0)
+                if st == 1:
+                    idx = path.index(v)
+                    cyc = path[idx:] + [v]
+                    # Canonicalize rotation so each cycle is reported once
+                    core = cyc[:-1]
+                    min_i = min(range(len(core)), key=lambda k: core[k])
+                    canon = tuple(core[min_i:] + core[:min_i] + [core[min_i]])
+                    if canon not in reported_cycles:
+                        reported_cycles.add(canon)
+                        errs.append(f"arch-dag: circular #include cycle: {' -> '.join(cyc)}")
+                elif st == 0:
+                    dfs(v, path + [v])
+            state[u] = 2
+
+        for h in sorted(cycle_headers):
+            if state.get(h, 0) == 0:
+                dfs(h, [h])
+
+    # Sub-rule 2: strict header level monotonicity (level N may only include level < N)
+    if header_levels:
+        for rel in sorted(header_levels):
+            lvl_n = header_levels[rel]
+            for dep in graph.get(rel, []):
+                if dep in header_levels:
+                    lvl_m = header_levels[dep]
+                    if lvl_m >= lvl_n:
+                        errs.append(
+                            f"{rel} (level {lvl_n}) includes {dep} (level {lvl_m}); expected strictly lower level"
+                        )
+
+    # Sub-rule 3: forbid getenv/setenv/putenv in pure kernel paths
+    if forbid_env_pats:
+        for rel in sorted(files):
+            if not _match_any(rel, forbid_env_pats):
+                continue
+            p = repo / rel
+            if not p.is_file():
+                continue
+            raw = _read_text_safe(p)
+            if raw is None:
+                continue
+            cleaned = _strip_c_comments(raw)
+            for lineno, line in enumerate(cleaned.splitlines(), 1):
+                if _FORBID_ENV_RX.search(line):
+                    errs.append(
+                        f"{rel}:{lineno}: env-var call forbidden in pure kernel (inject config via DI)"
+                    )
+
+    return errs, []
+
+
 def main() -> int:
-    ap = argparse.ArgumentParser(description="XENO Ecosystem Shift-Left gate runner v2.1")
+    ap = argparse.ArgumentParser(description="XENO Ecosystem Shift-Left gate runner v2.2")
     ap.add_argument("--mode", choices=("pre-commit", "ci"), default="ci")
     ap.add_argument("--repo", default=".")
     args = ap.parse_args()
@@ -575,6 +738,7 @@ def main() -> int:
         ("lean4", *check_lean4_integrity(repo, files, cfg)),
         ("python", *check_python(repo, files, cfg)),
         ("c-syntax", *check_c_syntax(repo, cfg)),
+        ("arch-dag", *check_arch_dag(repo, files, cfg)),
         ("readme-note", *check_readme_advisory(repo)),
     ]
 
