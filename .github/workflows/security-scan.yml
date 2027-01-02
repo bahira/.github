@@ -1,0 +1,243 @@
+name: Security Scan
+
+on:
+  workflow_call:
+    inputs:
+      run_osv:
+        description: "Run optional OSV-Scanner when dependency lockfiles exist"
+        required: false
+        type: boolean
+        default: true
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  security-scan:
+    name: Workflow Hygiene, Python AST & Secrets
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Checkout central Shift-Left engine (bahira/.github)
+        if: github.repository != 'bahira/.github'
+        uses: actions/checkout@v4
+        with:
+          repository: bahira/.github
+          ref: main
+          path: .shift_left_engine
+          sparse-checkout: |
+            shift_left
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Workflow hygiene check (stdlib)
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          # Build tokens dynamically so this workflow never self-triggers or
+          # triggers GitHub Actions expression parsing inside run:.
+          prt_tok = "pull_request" + "_target"
+          prt_rx = re.compile(
+              r"(?:^|[\s\[,{])['\"]?" + prt_tok + r"['\"]?(?:$|[\s\],}:])"
+          )
+          raw_input_rx = re.compile(r"\$" + r"\{\{\s*inputs\.")
+          on_rx = re.compile(r"^['\"]?on['\"]?\s*:\s*(.*)$")
+          run_rx = re.compile(r"^(\s*(?:-\s+)?)['\"]?run['\"]?\s*:\s*(.*)$")
+          top_key_rx = re.compile(r"^[A-Za-z0-9_'\"]+\s*:")
+
+          def strip_yaml_comment(s: str) -> str:
+              in_s = False
+              in_d = False
+              esc = False
+              for i, ch in enumerate(s):
+                  if esc:
+                      esc = False
+                      continue
+                  if in_d and ch == "\\":
+                      esc = True
+                  elif ch == "'" and not in_d:
+                      in_s = not in_s
+                  elif ch == '"' and not in_s:
+                      in_d = not in_d
+                  elif ch == "#" and not in_s and not in_d:
+                      if i == 0 or s[i - 1].isspace():
+                          return s[:i]
+              return s
+
+          root = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(".")
+          wf_dir = root / ".github" / "workflows"
+          files = (
+              sorted(list(wf_dir.glob("*.yml")) + list(wf_dir.glob("*.yaml")))
+              if wf_dir.is_dir()
+              else []
+          )
+          errors = []
+          for p in files:
+              rel = p.relative_to(root).as_posix()
+              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+              in_on = False
+              in_run = False
+              run_indent = -1
+              for lineno, line in enumerate(lines, 1):
+                  stripped = line.lstrip()
+                  indent = len(line) - len(stripped)
+                  if in_run:
+                      if not stripped:
+                          continue
+                      if indent > run_indent:
+                          # Check raw line: GHA expands expressions even in shell comments.
+                          if raw_input_rx.search(line):
+                              errors.append(
+                                  f"{rel}:{lineno}: raw inputs expression inside run:"
+                              )
+                          continue
+                      in_run = False
+                      run_indent = -1
+                  if not stripped or stripped.startswith("#"):
+                      continue
+                  clean = strip_yaml_comment(line)
+                  if indent == 0:
+                      m_on = on_rx.match(clean)
+                      if m_on:
+                          in_on = True
+                          if prt_rx.search(m_on.group(1)):
+                              errors.append(f"{rel}:{lineno}: forbidden trigger {prt_tok}")
+                          continue
+                      if top_key_rx.match(clean):
+                          in_on = False
+                  elif in_on and prt_rx.search(clean):
+                      errors.append(f"{rel}:{lineno}: forbidden trigger {prt_tok}")
+                  m_run = run_rx.match(line)
+                  if m_run:
+                      run_indent = len(m_run.group(1))
+                      if raw_input_rx.search(m_run.group(2)):
+                          errors.append(
+                              f"{rel}:{lineno}: raw inputs expression inside run:"
+                          )
+                      in_run = True
+
+          print(f"Workflow hygiene: {len(files)} file(s), {len(errors)} error(s)")
+          for err in errors:
+              print(f"ERROR: {err}", file=sys.stderr)
+          sys.exit(1 if errors else 0)
+          PY
+
+      - name: Python AST and secret check
+        run: |
+          if [ -f .shift_left_engine/shift_left/shift_left.py ]; then
+            python3 .shift_left_engine/shift_left/shift_left.py --mode ci
+          elif [ -f shift_left/shift_left.py ]; then
+            python3 shift_left/shift_left.py --mode ci
+          else
+            echo "::error::shift_left.py not found"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import ast
+          import pathlib
+          import subprocess
+          import sys
+
+          r = subprocess.run(
+              ["git", "ls-files", "*.py"],
+              capture_output=True,
+              text=True,
+              check=True,
+          )
+          errors = []
+          count = 0
+          for rel in [ln.strip() for ln in r.stdout.splitlines() if ln.strip()]:
+              p = pathlib.Path(rel)
+              if not p.is_file():
+                  continue
+              count += 1
+              try:
+                  ast.parse(p.read_text(encoding="utf-8"), filename=rel)
+              except (SyntaxError, UnicodeDecodeError, ValueError) as exc:
+                  errors.append(f"{rel}: {exc}")
+          print(f"Python AST check: {count} file(s), {len(errors)} error(s)")
+          for err in errors:
+              print(f"ERROR: {err}", file=sys.stderr)
+          sys.exit(1 if errors else 0)
+          PY
+
+      - name: Detect dependency lockfiles
+        id: detect-lockfiles
+        run: |
+          python3 - <<'PY'
+          import os
+          import pathlib
+          import subprocess
+
+          lock_names = {
+              "requirements.txt",
+              "poetry.lock",
+              "uv.lock",
+              "pipfile.lock",
+              "package-lock.json",
+              "pnpm-lock.yaml",
+              "yarn.lock",
+              "cargo.lock",
+              "go.sum",
+              "gemfile.lock",
+              "composer.lock",
+              "gradle.lockfile",
+          }
+          r = subprocess.run(
+              ["git", "ls-files"],
+              capture_output=True,
+              text=True,
+              check=True,
+          )
+          found = []
+          for rel in [ln.strip() for ln in r.stdout.splitlines() if ln.strip()]:
+              name = pathlib.Path(rel).name.lower()
+              if name in lock_names or (
+                  name.startswith("requirements-") and name.endswith(".txt")
+              ):
+                  found.append(rel)
+          print(f"Lockfiles detected ({len(found)}): {found[:20]}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"has_lockfiles={'true' if found else 'false'}\n")
+          PY
+
+      - name: Run optional OSV-Scanner (when lockfiles exist)
+        if: steps.detect-lockfiles.outputs.has_lockfiles == 'true' && (github.event_name != 'workflow_call' || inputs.run_osv)
+        continue-on-error: true
+        env:
+          OSV_VERSION: "v2.8.1"
+        run: |
+          set -euo pipefail
+          case "$(uname -m)" in
+            x86_64) ARCH="amd64" ;;
+            aarch64|arm64) ARCH="arm64" ;;
+            *) echo "::warning::Unsupported arch $(uname -m) for osv-scanner; skipping"; exit 0 ;;
+          esac
+          BIN="osv-scanner_linux_${ARCH}"
+          BASE_URL="https://github.com/google/osv-scanner/releases/download/${OSV_VERSION}"
+          TMPDIR="$(mktemp -d)"
+          trap 'rm -rf "$TMPDIR"' EXIT
+          if ! curl -fsSL --retry 2 --max-time 30 "${BASE_URL}/${BIN}" -o "${TMPDIR}/${BIN}" \
+            || ! curl -fsSL --retry 2 --max-time 30 "${BASE_URL}/osv-scanner_SHA256SUMS" -o "${TMPDIR}/SHA256SUMS"; then
+            echo "::warning::osv-scanner download failed; skipping optional scan"
+            exit 0
+          fi
+          SUM_LINE="$(tr -d '\r' < "${TMPDIR}/SHA256SUMS" | grep -E "[[:space:]](\./)?${BIN}$" || true)"
+          if [ -z "$SUM_LINE" ]; then
+            echo "::warning::SHA-256 entry missing for ${BIN}; skipping optional scan"
+            exit 0
+          fi
+          (cd "$TMPDIR" && printf '%s\n' "$SUM_LINE" | sha256sum -c -)
+          chmod +x "${TMPDIR}/${BIN}"
+          "${TMPDIR}/${BIN}" scan source -r .
