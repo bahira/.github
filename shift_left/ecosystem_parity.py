@@ -5,7 +5,7 @@ Checks:
   1. 12/12 MD5 parity between bahira/xeno and bahira/xeno-osfs shared VFS/core files
   2. 3/3 MD5 parity + ABI 0x00040101u for xl_v04_bucket_xpv4.h across
      bahira/xeno, bahira/xeno-lang, and bahira/SpearVM
-  3. Optional (--check-pages): HTTP 200 check on all 13 Observatory GitHub Pages
+  3. Optional (--check-pages): HTTP 200 check on all 20 Observatory GitHub Pages
 """
 from __future__ import annotations
 

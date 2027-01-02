@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   parity:
-    name: Cross-Repo MD5/ABI & 13-Site Pages Parity
+    name: Cross-Repo MD5/ABI & 20-Site Pages Parity
     runs-on: ubuntu-latest
     steps:
       - name: Checkout bahira/.github
